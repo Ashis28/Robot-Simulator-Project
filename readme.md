@@ -20,7 +20,7 @@ This project integrates a Three.js-based robot simulator with a Python WebSocket
 ## Required Python Packages
 Install the following packages using pip:
 ```bash
-pip install websockets flask
+pip install websockets flask numpy opencv-python
 ```
 
 ## Setup and Running the Project 
@@ -28,7 +28,7 @@ pip install websockets flask
 - cd sim-1
 - Install Dependencies: Open a terminal in the project directory and run:
 ```bash
-pip install websockets flask
+pip install websockets flask numpy opencv-python
 ``` 
 - Run the Python Server:
 - In the terminal, navigate to the project directory.
@@ -56,6 +56,24 @@ python -m http.server
 The simulator will automatically connect to the WebSocket server at ws://localhost:8080.
 
 Check your browser’s console or the server terminal for connection messages (e.g., "Client connected via WebSocket").
+
+## Autopilot (Collision-Aware Goal-Seeking)
+
+- The server includes an autonomous controller that:
+  - Sets the goal near one of the four corners (`NE`, `NW`, `SE`, `SW`) sequentially.
+  - Repeatedly calls `/capture` to get the robot-camera image.
+  - Uses basic CV (HSV green segmentation) to detect obstacles in the view and steer around them while moving toward the goal using `/move` and occasional `/move_rel` for recovery.
+- Requirements: `numpy` and `opencv-python` must be installed.
+- Behavior:
+  - Runs automatically once the server is started and the simulator page is connected.
+  - Prints per-run collision counts and stops each run when the simulator emits `goal_reached`.
+  - You can monitor global collisions via `GET /collisions` and reset via `POST /reset`.
+
+### Quick Demo Steps
+1. Install deps: `pip install websockets flask numpy opencv-python`
+2. Start the server: `python server.py`
+3. Open `index.html` in a browser (or serve it via `python -m http.server` and visit `http://localhost:8000`).
+4. Watch the robot navigate toward each corner goal with obstacle avoidance.
 
 # API Endpoints and Simulator Responses
 

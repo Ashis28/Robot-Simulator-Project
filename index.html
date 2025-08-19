@@ -282,6 +282,64 @@
   ws.onerror = (e) => console.error("WebSocket error:", e);
   ws.onclose = () => console.log("WebSocket connection closed");
 
+  // --- Auto recording per run (WebM) ---
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let currentRunLabel = "run";
+
+  function startRecording(label) {
+    if (mediaRecorder && mediaRecorder.state !== "inactive") return;
+    currentRunLabel = label || "run";
+    const stream = renderer.domElement.captureStream(30); // 30 FPS
+    mediaRecorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9" });
+    recordedChunks = [];
+    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const ts = new Date().toISOString().replace(/[:.]/g, "-");
+      a.href = url;
+      a.download = `${currentRunLabel}_${ts}.webm`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+    mediaRecorder.start();
+    console.log("[rec] started", currentRunLabel);
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+      console.log("[rec] stopped", currentRunLabel);
+    }
+  }
+
+  // Hook into existing ws.onmessage to start/stop recording based on events:
+  const _origOnMessage = ws.onmessage;
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    // Start a new recording when goal is set (label by corner or coords)
+    if (msg.type === "confirmation" && msg.message === "Goal set") {
+      const pos = msg.position || {};
+      // Try to infer a corner label for nicer filenames:
+      const x = pos.x ?? 0, z = pos.z ?? 0;
+      const label = (x > 0 && z < 0) ? "NE" :
+                    (x < 0 && z < 0) ? "NW" :
+                    (x > 0 && z > 0) ? "SE" :
+                    (x < 0 && z > 0) ? "SW" : `goal_${x}_${z}`;
+      startRecording(label);
+    }
+    // Stop and save when goal reached
+    if (msg.type === "goal_reached") {
+      stopRecording();
+    }
+    // Keep original behavior
+    if (typeof _origOnMessage === "function") {
+      _origOnMessage(event);
+    }
+  };
+
   // === MOVEMENT vars ===
   let targetPos = null;
   let moving = false;
